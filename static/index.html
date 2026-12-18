@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>DEX Mini App Tracker</title>
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <style>
+    :root { --bg: #0f172a; --card: #1e293b; --text: #f8fafc; --btn: #3b82f6; }
+    body { margin: 0; padding: 16px; font-family: system-ui, sans-serif; background: var(--bg); color: var(--text); }
+    .row { display: flex; gap: 8px; margin-bottom: 14px; }
+    input { flex: 1; padding: 10px; border-radius: 10px; border: 1px solid #334155; background: var(--card); color: var(--text); }
+    button { padding: 10px 14px; border-radius: 10px; border: 0; background: var(--btn); color: #fff; font-weight: 600; cursor: pointer; }
+    .card { background: var(--card); border-radius: 12px; padding: 12px; margin-bottom: 10px; display: flex; justify-content: space-between; align-items: center; }
+    .meta { font-size: 12px; opacity: 0.75; margin-top: 4px; }
+  </style>
+</head>
+<body>
+  <h3 id="greeting">On-Chain DEX Tracker</h3>
+  <div class="row">
+    <input id="q" value="ETH" placeholder="Token symbol (ETH, SOL, PEPE)..." />
+    <button onclick="loadPairs()">Search</button>
+  </div>
+  <div id="list">Loading...</div>  <script>
+    const tg = window.Telegram && window.Telegram.WebApp;
+    const initData = tg ? tg.initData : "";
+    if (tg) {
+      tg.ready();
+      tg.expand();
+      if (tg.themeParams && tg.themeParams.bg_color) {
+        document.documentElement.style.setProperty("--bg", tg.themeParams.bg_color);
+      }
+    }
+
+    async function buyAlert(symbol) {
+      const res = await fetch("/api/invoice", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-Telegram-Init-Data": initData },
+        body: JSON.stringify({ symbol, amount_stars: 50 })
+      });
+      const data = await res.json();
+      alert(`Invoice created: ${data.title} (${data.amount} ${data.currency})`);
+    }
+
+    async function loadPairs() {
+      const q = document.getElementById("q").value || "ETH";
+      const list = document.getElementById("list");
+      list.textContent = "Loading...";
+      const res = await fetch(`/api/pairs?q=${encodeURIComponent(q)}`, {
+        headers: { "X-Telegram-Init-Data": initData }
+      });
+      const data = await res.json();
+      if (data.user && data.user.first_name) {
+        document.getElementById("greeting").textContent = `Hi, ${data.user.first_name}! DEX Tracker`;
+      }
+      list.innerHTML = (data.items || []).map(item => `
+        <div class="card">
+          <div>
+            <strong>${item.symbol}</strong> · $${Number(item.price_usd || 0).toFixed(4)}
+            <div class="meta">${item.chain} · ${item.dex} · Liq: $${Math.round(item.liquidity_usd).toLocaleString()}</div>
+          </div>
+          <button onclick="buyAlert('${item.symbol}')">50 ★</button>
+        </div>
+      `).join("") || "No pairs found";
+    }
+    loadPairs();
+  </script>
+</body>
+</html>
